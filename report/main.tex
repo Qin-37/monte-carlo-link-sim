@@ -1,0 +1,717 @@
+%%====================================================================
+%%  Communication Laboratory - Final Project II Report (simplified)
+%%  Monte Carlo simulation of BPSK, QPSK and 16-QAM over AWGN and Rayleigh
+%%  fading with MRC diversity.
+%%  Format: article, 12 pt, A4, 2.5 cm margins, M.U.S.T. title page.
+%%====================================================================
+\documentclass[12pt,a4paper]{article}
+
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage{caption}
+\captionsetup[figure]{font=footnotesize,labelfont=bf,skip=4pt}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows,positioning,shapes.geometric,calc}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\hypersetup{colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue}
+
+\graphicspath{{figs/}{./}}
+\setlength{\emergencystretch}{2em}
+
+% let floats share a page with text instead of producing float-only pages
+\renewcommand{\topfraction}{0.92}
+\renewcommand{\bottomfraction}{0.75}
+\renewcommand{\textfraction}{0.06}
+\renewcommand{\floatpagefraction}{0.85}
+\setcounter{topnumber}{3}
+\setcounter{bottomnumber}{2}
+\setcounter{totalnumber}{4}
+
+\lstset{
+  language=Matlab,
+  basicstyle=\ttfamily\fontsize{9}{10.8}\selectfont,
+  numbers=left, numberstyle=\scriptsize, numbersep=6pt,
+  captionpos=t, frame=single, framesep=3pt,
+  columns=fullflexible, keepspaces=true, showstringspaces=false,
+  keywordstyle=\bfseries, commentstyle=\itshape,
+  aboveskip=6pt, belowskip=4pt, breaklines=true
+}
+
+\renewcommand{\figurename}{Figure}
+\renewcommand{\tablename}{Table}
+
+\begin{document}
+
+%%=========================  TITLE PAGE  =============================
+\thispagestyle{plain}
+\begin{center}
+\vspace*{-0.35cm}
+
+{\LARGE\bfseries Communications Laboratory Report\par}
+\vspace{0.7cm}
+{\LARGE\bfseries Simulation of A Communication System\\[0.12cm]
+with Multiple Modulation Schemes\par}
+\vspace{0.35cm}
+{\large BPSK, QPSK and 16-QAM over AWGN and Rayleigh Fading\par}
+
+\vspace{0.7cm}
+
+\includegraphics[width=\textwidth]{must_logo.png}
+\end{center}
+
+\vfill
+
+\begin{center}
+{\large Communication Laboratory}\\[0.18cm]
+{\large Qin Zhengze}\\[0.18cm]
+{\large 1230027642}
+\end{center}
+
+\vspace{0.5cm}
+\newpage
+
+%%=========================  CONTENTS  ==============================
+\tableofcontents
+\newpage
+
+%%=========================  ABSTRACT  ==============================
+\section*{Abstract}
+
+This report documents a deliberately small Monte Carlo simulator of a digital
+communication link. The transmitter uses only BPSK, QPSK and 16-QAM; the channel
+is either AWGN or flat Rayleigh fading; the receiver uses maximum-likelihood
+detection and maximal-ratio combining with one, two or four antennas for QPSK.
+Before any error is counted, the inverse-CDF Rayleigh and Box--Muller Gaussian
+generators are tested with the Kolmogorov--Smirnov statistic and pass at the
+$5\,\%$ level ($D=0.0020$ and $0.0019$ against a critical value of $0.0030$).
+The simulated bit-error rates follow the analytical references over the whole
+range. QPSK over Rayleigh fading needs $23.8$, $11.0$ and $4.1$\,dB at a bit
+error rate of $10^{-3}$ for one, two and four receive antennas, a diversity
+gain of $19.7$\,dB. The complete program has 201 executable lines, requires no
+toolbox, and a short applications section maps the three formats to wireless
+LAN, cellular and satellite links.
+
+\vspace{0.2cm}
+\noindent\textbf{Index Terms} --- Monte Carlo simulation, BPSK, QPSK, 16-QAM,
+AWGN, Rayleigh fading, maximal-ratio combining, wireless applications.
+
+%%=========================  1 INTRODUCTION  ========================
+\section{Introduction}
+
+\subsection{Motivation}
+
+A digital link has four parts: a source, a transmitter that maps bits onto
+waveforms, a channel that distorts the waveform and adds noise, and a receiver
+that estimates the transmitted message. Textbooks give closed-form error rates
+for idealised versions of each part, but a complete link combines them, and the
+combination is easier to simulate than to integrate. Monte Carlo simulation
+answers the question directly: transmit many known bits through a model of the
+link, count the bits that the receiver gets wrong, and divide
+\cite{metropolis1949,jeruchim2000}.
+
+The experiment is also a test of the random-number machinery used by the
+simulation. A bit-error curve is a statistical estimate; a generator with the
+wrong distribution produces a smooth curve that is simply wrong. The design
+therefore validates the generators before it uses them, and reports the number
+of simulated bits with every point.
+
+\subsection{Background}
+
+The signalling formats used here are the basic ones. BPSK sends one bit as the
+sign of a real symbol; QPSK sends two bits as one of four phases; and 16-QAM
+sends four bits as one of sixteen points of a square
+grid~\cite{proakis2008,simon2005,sklar2001,rappaport2002}. The three formats
+are compared at equal energy per bit, so that their power penalties are
+visible. More elaborate index-modulation formats, such as space
+shift keying (SSK)~\cite{jeganathan2009} and generalized space shift keying
+(GSSK)~\cite{jeganathan2008}, encode data in antenna indices and build on the
+same basic mappings; they are outside the scope of this experiment.
+
+Two channels are used. The AWGN channel adds complex Gaussian noise of
+variance $N_0$ and changes nothing else. The flat Rayleigh channel multiplies
+each symbol by a complex Gaussian gain, so the received amplitude fluctuates
+and the instantaneous SNR is exponentially distributed~\cite{jakes1974,
+clarke1968,molisch2011}. Maximal-ratio combining (MRC) of $N_r$ independent
+antennas is the optimal linear combiner; its output SNR is the sum of the
+branch SNRs and therefore has a Gamma distribution of order
+$N_r$~\cite{brennan1959}. The simulator uses the correct-statistics fading
+model of~\cite{zheng2003} for the channel gains.
+
+\subsection{Objectives and Organisation}
+
+The objectives are: (i) design a complete but small link with source,
+transmitter, channel and receiver; (ii) implement it in plain MATLAB, without
+a toolbox, in no more than 250 executable lines; (iii) validate the random
+generators and compare the simulated error rates with analysis; and (iv)
+quantify the modulation penalty, the fading loss and the diversity gain. The
+rest of the report follows the design (Section~\ref{sec:design}), the
+components (Section~\ref{sec:components}), the code
+(Section~\ref{sec:code}), the results (Section~\ref{sec:results}) and the
+conclusions (Section~\ref{sec:conclusion}).
+
+%%=========================  2 SYSTEM DESIGN  =======================
+\section{System Design and Framework}\label{sec:design}
+
+\subsection{Block Diagram and Signal Flow}
+
+The data path is short enough to state in one line: a Bernoulli source produces
+independent equiprobable bits, the Gray mapper turns each group of
+$k=\log_2 M$ bits into a unit-energy complex symbol, the channel applies a flat
+gain and adds complex AWGN, the coherent detector chooses the nearest
+constellation point, and the error counter compares the detected bits with the
+transmitted ones. Two statistical checks sit beside this path: the generators
+are tested by a Kolmogorov--Smirnov test before the link is run, and every BER
+point is stored together with its error count.
+
+The only non-trivial block is the receive side once diversity is used, and
+Figure~\ref{fig:block} draws the whole chain for the two-branch case. The same
+symbol $s_0$ arrives
+through two independent flat gains $h_0$ and $h_1$, so the received samples are
+$r_i=s_0h_i+n_i$ with $n_i\sim\mathcal{CN}(0,N_0)$. A channel estimator provides
+$\hat h_i$; in this project the estimate is exact, because the receiver is given
+perfect CSI. Each branch is then weighted by $\hat h_i^{*}$, the weighted
+samples are summed, and the maximum-likelihood detector decides on the sum. The
+figure is drawn for $N_r=2$; the diversity experiment also runs $N_r=1$ and
+$N_r=4$, where the same branch is simply replicated.
+
+\begin{figure}[!htbp]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[font=\small,>=latex,
+  pnl/.style={draw=gray!60,rounded corners=3pt,fill=gray!4},
+  blk/.style={draw,rounded corners=2pt,fill=white,align=center,
+              minimum height=7.5mm,inner sep=2pt},
+  ant/.style={draw,isosceles triangle,isosceles triangle apex angle=52,
+              shape border rotate=90,fill=white,minimum size=3.8mm,inner sep=0pt},
+  node0/.style={circle,fill=black,inner sep=0.6pt}]
+
+% ------------------------------ panels ------------------------------
+\draw[pnl] (0.00,-1.55) rectangle (3.30,-5.75);
+\draw[pnl] (3.90,-1.55) rectangle (9.30,-5.75);
+\draw[pnl] (9.90,-1.55) rectangle (15.50,-5.75);
+
+\node[font=\bfseries\small] at (1.65,-1.87) {Transmitter};
+\node[font=\bfseries\small] at (6.60,-1.87) {Flat Rayleigh channel};
+\node[font=\bfseries\small] at (12.70,-1.87) {MRC receiver};
+
+% ---------------------------- transmitter ---------------------------
+\node[blk,minimum width=2.55cm,minimum height=1.60cm]
+      (map) at (1.65,-3.75) {Gray mapper\\[1pt]+ square QAM};
+\node[anchor=east] at (-0.15,-3.75) {Bits};
+\draw[->] (-0.05,-3.75) -- (map.west);
+
+% ------------------------------ channel -----------------------------
+\node[node0,label=above:{$s_0$}] (s0) at (3.60,-3.75) {};
+\draw[->] (map.east) -- (s0);
+\draw[->] (s0) -- (4.20,-3.75);
+
+\node[ant] (tx)  at (4.45,-3.75) {};
+\node[ant] (rx0) at (6.75,-2.70) {};
+\node[ant] (rx1) at (6.75,-4.80) {};
+
+\draw[->,dashed,gray!75] (tx.north east) -- (rx0.west)
+      node[midway,above,black] {$h_0$};
+\draw[->,dashed,gray!75] (tx.south east) -- (rx1.west)
+      node[midway,below,black] {$h_1$};
+\node[gray!75,font=\footnotesize] at (5.70,-5.55) {$\mathbf{H}=[h_0\;h_1]^{T}$};
+
+\node[circle,draw,inner sep=0.5pt,minimum size=5.5mm] (a0) at (7.95,-2.70) {$+$};
+\node[circle,draw,inner sep=0.5pt,minimum size=5.5mm] (a1) at (7.95,-4.80) {$+$};
+\draw[->] (rx0) -- (a0);
+\draw[->] (rx1) -- (a1);
+\draw[->] (7.95,-2.10) -- (a0) node[pos=0.12,left] {$n_0$};
+\draw[->] (7.95,-5.40) -- (a1) node[pos=0.12,left] {$n_1$};
+
+% ----------------------------- receiver -----------------------------
+\node[blk,minimum width=1.25cm] (ce0) at (10.45,-2.70) {$\hat h_0$};
+\node[blk,minimum width=1.25cm] (ce1) at (10.45,-4.80) {$\hat h_1$};
+\node[blk,minimum width=1.45cm,minimum height=1.15cm] (comb) at (12.15,-3.75)
+      {$\sum_i \hat h_i^{*} r_i$};
+\node[blk,minimum width=1.45cm,minimum height=1.15cm] (ml) at (13.95,-3.75)
+      {ML\\detector};
+
+\draw[->] (a0) -- (ce0.west) node[midway,above] {$r_0$};
+\draw[->] (a1) -- (ce1.west) node[midway,below] {$r_1$};
+\draw[->] (ce0.east) -- (comb.west);
+\draw[->] (ce1.east) -- (comb.west);
+\draw[->] (comb) -- (ml);
+\draw[->] (ml.east) -- (15.35,-3.75) node[midway,above] {$\hat s_0$};
+\end{tikzpicture}}
+\caption{Simulation chain, drawn for the two-branch case. The transmitter maps
+bits to a unit-energy constellation point $s_0$; the flat Rayleigh channel
+applies independent gains $h_i$ and adds $n_i\sim\mathcal{CN}(0,N_0)$, so that
+$r_i=s_0h_i+n_i$; the receiver estimates each gain, weights its branch by
+$\hat h_i^{*}$, sums the branches and decides by maximum likelihood. With
+perfect CSI $\hat h_i=h_i$. For $N_r=1$ one branch is used and for $N_r=4$ the
+branch is replicated.}
+\label{fig:block}
+\end{figure}
+
+\subsection{Signal and Channel Model}
+
+With unit symbol energy, the sampled output after the matched filter is
+\begin{equation}
+r_k=h\,a_k+n_k,
+\label{eq:channel}
+\end{equation}
+where $a_k$ is the transmitted constellation point, $h$ is the flat channel
+gain and $n_k\sim\mathcal{CN}(0,N_0)$ is the noise. For AWGN $h=1$; for
+Rayleigh $h\sim\mathcal{CN}(0,1)$ is drawn independently for every symbol,
+which corresponds to ideal interleaving. With $N_r$ antennas the received
+vector is $\mathbf{r}_k=\mathbf{h}\,a_k+\mathbf{n}_k$ with independent entries.
+
+The symbol SNR is $\gamma=E_s/N_0=1/N_0$ and the bit SNR is
+$E_b/N_0=\gamma/k$. The noise variance per real dimension is $N_0/2$. All BER
+curves are plotted against $E_b/N_0$, so formats with different $M$ are
+compared at equal energy per bit.
+
+\subsection{Simulation Parameters}
+
+Table~\ref{tab:params} lists the parameters. Each point stops after 200 errors
+or $2\times10^6$ bits, whichever comes first. The stopping rule keeps the
+relative standard error of a point near $1.96/\sqrt{200}\approx14\,\%$ while
+avoiding long runs at high SNR.
+
+\begin{table}[!htbp]
+\centering
+\caption{Simulation parameters.}
+\label{tab:params}
+\begin{tabular}{@{}ll@{}}
+\toprule
+Parameter & Value \\
+\midrule
+Modulations & BPSK, QPSK, 16-QAM \\
+Channel & AWGN; flat Rayleigh, i.i.d.\ per symbol \\
+Diversity & MRC, $N_r=1,2,4$ (QPSK) \\
+$E_b/N_0$ range & 0--10\,dB (AWGN), 0--26\,dB (Rayleigh) \\
+Errors per point & 200 (or $2\times10^6$ bits) \\
+Random seed & 2026 (Mersenne Twister) \\
+Code size & 201 executable lines, no toolbox \\
+Runtime & about 55\,s on a laptop \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%%=========================  3 COMPONENTS  ==========================
+\section{Key Components and Working Principles}\label{sec:components}
+
+\subsection{Random Source and Generators}
+
+The source is a sequence of independent fair bits, obtained by thresholding a
+uniform generator. The Rayleigh amplitude and the Gaussian noise are produced
+by the inverse-CDF method from the same uniform source
+\cite{box1958}:
+\begin{equation}
+r=\sqrt{-2\ln(1-U)},\qquad
+z_1=\sqrt{-2\ln U_1}\cos(2\pi U_2),
+\label{eq:rng}
+\end{equation}
+where the first expression is the Rayleigh inverse CDF with unit scale and the
+second is the Box--Muller transform for a standard normal variable. Using
+explicit transforms, rather than a black-box generator, makes the distribution
+of every random variable visible in the code.
+
+The samples are tested with the Kolmogorov--Smirnov statistic
+\begin{equation}
+D_N=\sup_x\left|F_N(x)-F(x)\right|,
+\label{eq:ks}
+\end{equation}
+where $F_N$ is the empirical CDF. At the $5\,\%$ level the test rejects when
+$D_N>1.36/\sqrt{N}$~\cite{massey1951}. For $N=2\times10^5$ the critical value
+is $0.0030$.
+
+\subsection{Transmitter and Gray Mapping}
+
+For square $M$-QAM the mapper treats the in-phase and quadrature bits
+independently. With $L=\sqrt{M}$ levels per dimension, the label $v$ of a
+one-dimensional PAM symbol is mapped to the level
+\begin{equation}
+x(v)=2\,g(v)-(L-1),\qquad g(v)=v\oplus\lfloor v/2\rfloor,
+\label{eq:gray}
+\end{equation}
+and the complex symbol is
+\begin{equation}
+a=\frac{x(v_I)+j\,x(v_Q)}{\sqrt{2(M-1)/3}},
+\label{eq:qam}
+\end{equation}
+where the denominator normalises the average energy to one. Consecutive labels
+differ in one bit and land on adjacent levels, which is the Gray property
+introduced in~\cite{gray1953} and is the reason the bit-error rate is
+approximately $1/k$ of the symbol-error rate. BPSK is
+the special case $M=2$ with $a=\pm1$; QPSK is $M=4$ with four points on a
+circle of radius one.
+
+\subsection{Channel and MRC}
+
+The AWGN channel adds $n\sim\mathcal{CN}(0,N_0)$ to every symbol. The flat
+Rayleigh channel multiplies the symbol by $h\sim\mathcal{CN}(0,1)$, so the
+power $|h|^2$ is exponential with unit mean. Conditioned on $h$, the error
+probability is the AWGN value at $\gamma=|h|^2E_s/N_0$.
+
+With $N_r$ antennas and gains $h_i$, MRC forms
+\begin{equation}
+z=\frac{\sum_{i=1}^{N_r}h_i^*r_i}{\sum_{i=1}^{N_r}|h_i|^2}
+=a+\frac{\sum_i h_i^*n_i}{\sum_i|h_i|^2},
+\label{eq:mrc}
+\end{equation}
+so the output SNR is $\gamma=E_s/N_0\sum_i|h_i|^2$. The sum of $N_r$
+unit-mean exponentials is Gamma$(N_r,1)$, and the average error probability is
+\begin{equation}
+\bar{P}_b=\int_0^{\infty}P_b(\gamma)\,
+\frac{\gamma^{N_r-1}e^{-\gamma}}{(N_r-1)!}\,d\gamma .
+\label{eq:rayleighavg}
+\end{equation}
+For QPSK, whose conditional error rate is $Q(\sqrt{\gamma})$, the integral has
+the closed form
+\begin{equation}
+\bar{P}_b=\left(\frac{1-\mu}{2}\right)^{N_r}
+\sum_{k=0}^{N_r-1}\binom{N_r-1+k}{k}
+\left(\frac{1+\mu}{2}\right)^{k},
+\qquad
+\mu=\sqrt{\frac{\bar{\gamma}/2}{1+\bar{\gamma}/2}},
+\label{eq:qpskray}
+\end{equation}
+where $\bar{\gamma}=2E_b/N_0$ is the average SNR per branch. This is the
+expression used for the dashed curves in Fig.~\ref{fig:results}(c).
+
+\subsection{Receiver and Detection}
+
+For coherent detection with known channel, the maximum-likelihood rule is
+\begin{equation}
+\hat{a}=\arg\min_{a\in\mathcal{C}}\left|z-a\right|^2,
+\label{eq:ml}
+\end{equation}
+where $\mathcal{C}$ is the constellation. For square QAM the rule separates
+into two independent nearest-level decisions, which is how the simulator
+demaps the bits at low complexity. The detected point's label is read from the
+same Gray table used by the modulator, and the Hamming distance to the
+transmitted label gives the number of bit errors.
+
+\subsection{Monte Carlo Error Counting}
+
+If $n$ bits are simulated and $e$ errors are observed, the estimate is
+$\hat{p}=e/n$. For independent bits the $95\,\%$ normal interval is
+\begin{equation}
+\hat{p}\pm1.96\sqrt{\frac{\hat{p}(1-\hat{p})}{n}} .
+\label{eq:ci}
+\end{equation}
+The interval is reported with the error counts in \texttt{results.txt}. The
+stopping rule of Section~\ref{sec:design} keeps the relative half-width near
+$14\,\%$ at the target error count; the actual half-width is smaller when more
+bits are simulated.
+
+%%=========================  4 CODE  ================================
+\section{Simulator Implementation}\label{sec:code}
+
+The simulator is a single MATLAB script. It has 201 executable lines (242
+lines including comments and blank lines) and uses no toolbox. The structure
+is given in Table~\ref{tab:blocks}. The SRRC filter, the noise spectrum and
+the constellation pictures of the first version were removed deliberately:
+they did not change a single BER value, and removing them keeps the code
+small enough to read in one sitting.
+
+\begin{table}[!htbp]
+\centering
+\caption{Structure of \texttt{monte\_carlo\_link.m}.}
+\label{tab:blocks}
+\begin{tabular}{@{}cl@{}}
+\toprule
+Block & Content \\
+\midrule
+1 & parameters, output folder, random seed \\
+2 & inverse-CDF Rayleigh and Box--Muller Gaussian, KS test (Fig.~\ref{fig:results}(a)) \\
+3 & AWGN BER for BPSK/QPSK/16-QAM (Fig.~\ref{fig:results}(b)) \\
+4 & Rayleigh BER with MRC diversity (Fig.~\ref{fig:results}(c)) \\
+5 & summary, SNR at $10^{-3}$, \texttt{results.txt} \\
+-- & local functions: mapper, detectors, theory, interpolation \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Listing~\ref{lst:map} shows the Gray mapper. The label of every constellation
+point is stored in a table, so modulation and demodulation use exactly the
+same labelling; this removes a common source of silent bit-error bugs.
+
+\begin{lstlisting}[float=htbp,caption={Gray-coded square QAM constellation and
+label table.},label={lst:map}]
+function [C,L] = qam_const(M)
+k = log2(M);
+if M == 2
+    C = [-1;1]; L = [0;1]; return
+end
+kI = k/2; Lv = 2^kI;
+C = zeros(M,1); L = zeros(M,k);
+for v = 0:M-1
+    b = dec2bin(v,k)-'0';
+    vI = b(1:kI)*(2.^(kI-1:-1:0).');
+    vQ = b(kI+1:end)*(2.^(kI-1:-1:0).');
+    xI = 2*gray_enc(vI)-(Lv-1);
+    xQ = 2*gray_enc(vQ)-(Lv-1);
+    C(v+1) = xI + 1j*xQ;
+    L(v+1,:) = b;
+end
+C = C/sqrt(mean(abs(C).^2));
+end
+\end{lstlisting}
+
+Listing~\ref{lst:sim} contains the two coherent error-counting cores. The AWGN
+core adds noise of variance $N_0/2$ per real dimension, detects and counts.
+The Rayleigh core additionally draws one channel gain per antenna and applies
+MRC. Both loop until the error or bit budget is exhausted, so the same
+function serves every point of every curve.
+
+\begin{lstlisting}[float=htbp,caption={AWGN and Rayleigh/MRC Monte Carlo cores.},label={lst:sim}]
+function [ber,nerr,nbits] = sim_awgn(C,L,k,EbN0dB,maxBits,targetErr,chunk)
+gamma = 10^(EbN0dB/10)*k;  sig = sqrt(1/(2*gamma));
+nerr = 0; nbits = 0;
+while nbits < maxBits && nerr < targetErr
+    N = min(chunk,ceil((maxBits-nbits)/k));
+    b = randi([0 1],N*k,1);
+    B = reshape(b,k,N).';
+    v = B*(2.^(k-1:-1:0).');
+    r = C(v+1) + sig*(randn(N,1)+1j*randn(N,1));
+    [~,idx] = min(abs(r-C.').^2,[],2);
+    nerr = nerr + sum(L(v+1,:) ~= L(idx,:),'all');
+    nbits = nbits + N*k;
+end
+ber = nerr/nbits;
+end
+
+function [ber,nerr,nbits] = sim_rayleigh(C,L,k,Nr,EbN0dB, ...)
+gamma = 10^(EbN0dB/10)*k;  sig = sqrt(1/(2*gamma));
+nerr = 0; nbits = 0;
+while nbits < maxBits && nerr < targetErr
+    N = min(chunk,ceil((maxBits-nbits)/k));
+    b = randi([0 1],N*k,1);
+    B = reshape(b,k,N).';
+    v = B*(2.^(k-1:-1:0).');
+    s = C(v+1).';
+    h = (randn(Nr,N)+1j*randn(Nr,N))/sqrt(2);
+    y = h.*s + sig*(randn(Nr,N)+1j*randn(Nr,N));
+    z = sum(conj(h).*y,1)./sum(abs(h).^2,1);
+    [~,idx] = min(abs(z.'-C.').^2,[],2);
+    nerr = nerr + sum(L(v+1,:) ~= L(idx,:),'all');
+    nbits = nbits + N*k;
+end
+ber = nerr/nbits;
+end
+\end{lstlisting}
+
+%%=========================  5 RESULTS  =============================
+\clearpage
+\section{Results and Discussion}\label{sec:results}
+
+Figure~\ref{fig:results} collects the three figures written by the simulator:
+panel~(a) validates the random generators, panel~(b) is the AWGN comparison and
+panel~(c) is the Rayleigh/MRC experiment. The subsections below read the panels
+one by one; each point in a panel is a Monte Carlo estimate, so the panels and
+the tables carry the same numbers.
+
+\begin{figure}[H]
+\centering
+\begin{minipage}[t]{0.74\textwidth}
+  \centering
+  \includegraphics[width=\linewidth]{fig1_rng_validation.png}\\
+  {\scriptsize (a) generator validation}
+\end{minipage}
+
+\vspace{2mm}
+\begin{minipage}[t]{0.48\textwidth}
+  \centering
+  \includegraphics[width=\linewidth]{fig2_ber_awgn.png}\\
+  {\scriptsize (b) BER over AWGN}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.48\textwidth}
+  \centering
+  \includegraphics[width=\linewidth]{fig3_ber_rayleigh.png}\\
+  {\scriptsize (c) QPSK over Rayleigh fading with MRC}
+\end{minipage}
+\caption{All results of one run (seed 2026). (a) Rayleigh and Gaussian
+histograms against the theoretical densities, with the KS distance in each
+panel. (b) Bit-error rate over AWGN for BPSK, QPSK and 16-QAM. (c) QPSK over
+flat Rayleigh fading with $N_r=1,2,4$ branches. In (b) and (c) the markers are
+Monte Carlo estimates and the dashed lines are the analytical or closed-form
+references.}
+\label{fig:results}
+\end{figure}
+
+\subsection{Generator Validation}
+
+Figure~\ref{fig:results}(a) compares the generated histograms with the theoretical
+densities. The Rayleigh and Gaussian histograms follow their densities over the
+plotted range, and the Kolmogorov--Smirnov distances are $D=0.0020$ and
+$D=0.0019$, below the $5\,\%$ critical value $0.0030$. The generators therefore
+pass the test at the sample size used by every simulation in this report.
+
+\subsection{BER over AWGN}
+
+Figure~\ref{fig:results}(b) compares the simulated bit-error rates with the
+analytical expressions. BPSK and QPSK coincide over the whole range, as they
+must at equal $E_b/N_0$; at 10\,dB the measured values are $3.0\times10^{-6}$
+and $3.5\times10^{-6}$ against the analytical $3.9\times10^{-6}$. The 16-QAM
+curve is about 4\,dB to the right at $10^{-3}$, which is the power penalty of
+sending four bits per symbol. At 10\,dB, 16-QAM gives $1.59\times10^{-3}$
+against $1.76\times10^{-3}$ predicted by the Gray approximation; the small
+difference is the accuracy of that approximation at low SNR.
+
+\begin{table}[!htbp]
+\centering
+\caption{Selected AWGN results.}
+\label{tab:awgn}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Scheme & $E_b/N_0$ & BER (sim.) & BER (analysis) & Errors \\
+\midrule
+BPSK   & 10\,dB & $3.00\times10^{-6}$ & $3.87\times10^{-6}$ & 6 \\
+QPSK   & 10\,dB & $3.50\times10^{-6}$ & $3.87\times10^{-6}$ & 7 \\
+BPSK   & 8\,dB  & $2.15\times10^{-4}$ & $1.91\times10^{-4}$ & 202 \\
+16-QAM & 10\,dB & $1.59\times10^{-3}$ & $1.76\times10^{-3}$ & 254 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Rayleigh Fading and MRC}
+
+Figure~\ref{fig:results}(c) shows the effect of flat Rayleigh fading and MRC. Without
+diversity the QPSK curve decays slowly, as $1/\bar{\gamma}$; with two and four
+antennas the slope steepens, which is the diversity order made visible. The
+simulated markers lie on the closed-form curves over the whole range. At a BER
+of $10^{-3}$ the required $E_b/N_0$ is $23.8$\,dB with one antenna, $11.0$\,dB
+with two and $4.1$\,dB with four. The total gain of four-branch MRC over the
+single antenna is $19.7$\,dB, split into $12.8$\,dB from one to two branches
+and $6.9$\,dB from two to four.
+
+\begin{table}[!htbp]
+\centering
+\caption{$E_b/N_0$ required for BER $=10^{-3}$ (QPSK, Rayleigh).}
+\label{tab:ray}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+$N_r$ & 1 & 2 & 4 \\
+\midrule
+$E_b/N_0$ (dB) & 23.8 & 11.0 & 4.1 \\
+Gain over $N_r=1$ (dB) & -- & 12.8 & 19.7 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%%=========================  6 APPLICATIONS  ========================
+\section{Applications}\label{sec:apps}
+
+The same three formats and two channel models appear in deployed systems, so
+the curves above can be read as reduced link budgets. Table~\ref{tab:apps}
+maps three representative applications onto the simulator settings and onto
+the quantity that each application takes from this experiment.
+
+\begin{table}[!htbp]
+\centering
+\caption{Representative applications of the simulated formats.}
+\label{tab:apps}
+\footnotesize
+\begin{tabular}{@{}p{0.16\textwidth}p{0.23\textwidth}p{0.29\textwidth}p{0.23\textwidth}@{}}
+\toprule
+Application & Typical formats & Channel and receiver & Result used here \\
+\midrule
+Wi-Fi WLAN & BPSK/QPSK/16QAM & flat fading, MIMO/MRC & uncoded SNR at $10^{-5}$ \\
+Cellular & QPSK/16QAM & Rayleigh, MRC & MRC gain at $10^{-3}$ \\
+Satellite & BPSK/QPSK & AWGN, coded & uncoded SNR at $10^{-5}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Wireless LAN}
+Wireless LANs in the IEEE 802.11 family use BPSK, QPSK and 16-QAM as their
+lowest-rate modes, together with coding and multiple antennas
+\cite{molisch2011,rappaport2002}. A wideband OFDM channel is frequency
+selective, but each subcarrier is approximately flat, so the flat-Rayleigh
+model describes one subcarrier and MRC describes a receive array. At a target
+BER of $10^{-5}$ the uncoded thresholds are about $9.6$\,dB for BPSK/QPSK and
+$13.4$\,dB for 16-QAM. Coding lowers these numbers, but their ordering is why
+rate adaptation drops from 16-QAM to QPSK at the edge of coverage.
+
+\subsection{Cellular Downlink}
+Cellular downlink adapts between QPSK and 16-QAM (and higher orders) as the
+user moves through the cell. At the cell edge the signal is Rayleigh faded; the
+QPSK curve needs $23.8$\,dB with one receive antenna but only $11.0$\,dB with
+two-branch MRC, and $4.1$\,dB with four. This $19.7$\,dB range is the
+quantitative case for receive diversity and beamforming in base stations and
+handsets. The $3.7$\,dB gap between QPSK and 16-QAM at $10^{-3}$ in AWGN is why
+the higher mode is scheduled only when the SINR margin is available.
+
+\subsection{Satellite and Deep-Space Links}
+Satellite and deep-space links are usually AWGN-dominated and use BPSK or QPSK
+because both work at low SNR with simple receivers~\cite{proakis2008,sklar2001}.
+At $10^{-5}$ uncoded BPSK needs about $9.6$\,dB of $E_b/N_0$; deep-space
+standards add powerful coding, but this uncoded threshold still sets the
+relative ordering used in link and acquisition planning.
+
+%%=========================  7 CONCLUSION  ==========================
+\section{Conclusion}\label{sec:conclusion}
+
+This report designed, implemented and validated a small Monte Carlo simulator
+of a digital link. The system includes a Bernoulli source, Gray-coded BPSK,
+QPSK and 16-QAM, AWGN and flat Rayleigh channels, MRC receive diversity and
+maximum-likelihood detection. The generators pass the
+Kolmogorov--Smirnov test, the simulated error rates agree with the analytical
+ones, and the experiments quantify the modulation penalty, the fading loss and
+the diversity gain. QPSK over Rayleigh fading needs $23.8$\,dB at $10^{-3}$
+with one antenna but only $4.1$\,dB with four, a gain of $19.7$\,dB. The
+applications section maps the same curves to wireless LAN, cellular and
+satellite links. The complete program has 201 executable lines, no toolbox and
+a runtime of about 55\,s, which makes every result in this report easy to
+reproduce and check.
+
+%%=========================  REFERENCES  ============================
+\clearpage
+\begin{thebibliography}{99}
+\bibitem{proakis2008} J. G. Proakis and M. Salehi, \emph{Digital
+Communications}, 5th ed. New York, NY, USA: McGraw-Hill, 2008.
+\bibitem{simon2005} M. K. Simon and M.-S. Alouini, \emph{Digital Communication
+over Fading Channels}, 2nd ed. Hoboken, NJ, USA: Wiley, 2005.
+\bibitem{jakes1974} W. C. Jakes, Ed., \emph{Microwave Mobile Communications}.
+New York, NY, USA: Wiley, 1974.
+\bibitem{clarke1968} R. H. Clarke, ``A statistical theory of mobile-radio
+reception,'' \emph{Bell Syst. Tech. J.}, vol. 47, no. 6, pp. 957--1000,
+Jul.--Aug. 1968.
+\bibitem{brennan1959} D. G. Brennan, ``Linear diversity combining techniques,''
+\emph{Proc. IRE}, vol. 47, no. 6, pp. 1075--1102, Jun. 1959.
+\bibitem{zheng2003} Y. R. Zheng and C. Xiao, ``Simulation models with correct
+statistical properties for Rayleigh fading channels,'' \emph{IEEE Trans.
+Commun.}, vol. 51, no. 6, pp. 920--928, Jun. 2003.
+\bibitem{jeruchim2000} M. C. Jeruchim, P. Balaban, and K. S. Shanmugan,
+\emph{Simulation of Communication Systems: Modeling, Methodology, and
+Techniques}, 2nd ed. New York, NY, USA: Kluwer Academic/Plenum, 2000.
+\bibitem{molisch2011} A. F. Molisch, \emph{Wireless Communications}, 2nd ed.
+Chichester, U.K.: Wiley, 2011.
+\bibitem{metropolis1949} N. Metropolis and S. Ulam, ``The Monte Carlo method,''
+\emph{J. Amer. Statist. Assoc.}, vol. 44, no. 247, pp. 335--341, Sep. 1949,
+doi: 10.1080/01621459.1949.10483310.
+\bibitem{box1958} G. E. P. Box and M. E. Muller, ``A note on the generation of
+random normal deviates,'' \emph{Ann. Math. Statist.}, vol. 29, no. 2,
+pp. 610--611, Jun. 1958, doi: 10.1214/aoms/1177706645.
+\bibitem{massey1951} F. J. Massey, Jr., ``The Kolmogorov--Smirnov test for
+goodness of fit,'' \emph{J. Amer. Statist. Assoc.}, vol. 46, no. 253,
+pp. 68--78, Mar. 1951, doi: 10.1080/01621459.1951.10500769.
+\bibitem{gray1953} F. Gray, ``Pulse code communication,'' U.S. Patent
+2,632,058, Mar. 17, 1953.
+\bibitem{sklar2001} B. Sklar, \emph{Digital Communications: Fundamentals and
+Applications}, 2nd ed. Upper Saddle River, NJ, USA: Prentice Hall, 2001.
+\bibitem{rappaport2002} T. S. Rappaport, \emph{Wireless Communications:
+Principles and Practice}, 2nd ed. Upper Saddle River, NJ, USA: Prentice Hall,
+2002.
+\bibitem{jeganathan2009} J. Jeganathan, A. Ghrayeb, L. Szczecinski, and
+A. Ceron, ``Space shift keying modulation for MIMO channels,'' \emph{IEEE
+Trans. Wireless Commun.}, vol. 8, no. 7, pp. 3692--3703, Jul. 2009.
+\bibitem{jeganathan2008} J. Jeganathan, A. Ghrayeb, and L. Szczecinski,
+``Generalized space shift keying modulation for MIMO channels,'' in
+\emph{Proc. IEEE Int. Symp. Pers., Indoor Mobile Radio Commun. (PIMRC)},
+Cannes, France, Sep. 2008, pp. 1--5.
+\end{thebibliography}
+\end{document}

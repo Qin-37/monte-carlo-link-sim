@@ -1,0 +1,35 @@
+COMMUNICATION LABORATORY - FINAL PROJECT II (SIMPLIFIED)
+MATLAB 2025b, seed 2026, generated 2026-11-18 14:47:54
+
+1. RNG VALIDATION (N = 200000)
+   Rayleigh KS D = 0.0020 (critical 0.0030)
+   Gaussian KS D = 0.0019 (critical 0.0030)
+
+2. BER OVER AWGN
+   scheme      Eb/N0          BER     errors         bits
+   BPSK            0    8.060e-02       1612        20000
+   BPSK            2    3.680e-02        736        20000
+   BPSK            4    1.235e-02        247        20000
+   BPSK            6    2.310e-03        231       100000
+   BPSK            8    2.149e-04        202       940000
+   BPSK           10    3.000e-06          6      2000000
+   QPSK            0    7.852e-02       3141        40000
+   QPSK            2    3.703e-02       1481        40000
+   QPSK            4    1.185e-02        474        40000
+   QPSK            6    2.483e-03        298       120000
+   QPSK            8    1.962e-04        204      1040000
+   QPSK           10    3.500e-06          7      2000000
+   16-QAM          0    1.431e-01      11451        80000
+   16-QAM          2    9.819e-02       7855        80000
+   16-QAM          4    5.842e-02       4674        80000
+   16-QAM          6    2.782e-02       2226        80000
+   16-QAM          8    8.988e-03        719        80000
+   16-QAM         10    1.587e-03        254       160000
+
+3. QPSK OVER RAYLEIGH WITH MRC, BER = 1e-3
+   N_r = 1 : 23.75 dB
+   N_r = 2 : 10.96 dB
+   N_r = 4 : 4.07 dB
+   diversity gain: 19.68 dB
+
+4. TOTAL RUN TIME 54.1 s
